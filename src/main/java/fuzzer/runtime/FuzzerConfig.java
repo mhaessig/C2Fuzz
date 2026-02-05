@@ -83,6 +83,7 @@ public final class FuzzerConfig {
     private final long mutatorTimeoutMs;
     private final int mutatorSlowLimit;
     private final boolean isDebug;
+    private final boolean fuzzPreview;
 
     private FuzzerConfig(Builder builder) {
         this.mode = builder.mode;
@@ -104,6 +105,7 @@ public final class FuzzerConfig {
         this.mutatorTimeoutMs = builder.mutatorTimeoutMs;
         this.mutatorSlowLimit = builder.mutatorSlowLimit;
         this.isDebug = builder.isDebug;
+        this.fuzzPreview = builder.fuzzPreview;
     }
 
     public Mode mode() {
@@ -112,6 +114,10 @@ public final class FuzzerConfig {
 
     public boolean isDebug() {
         return isDebug;
+    }
+
+    public boolean fuzzPreview() {
+        return fuzzPreview;
     }
 
     public boolean printAst() {
@@ -214,6 +220,7 @@ public final class FuzzerConfig {
         private long mutatorTimeoutMs = 5000L;
         private int mutatorSlowLimit = 5;
         private boolean isDebug;
+        private boolean fuzzPreview;
 
         private Builder(String timestamp, Logger logger) {
             this.timestamp = timestamp;
@@ -229,6 +236,8 @@ public final class FuzzerConfig {
             } else {
                 isDebug = false;
             }
+
+            fuzzPreview = argList.contains("--fuzz-preview");
 
             if (argList.contains("--print-ast")) {
                 logger.info("AST printing enabled via command line argument.");

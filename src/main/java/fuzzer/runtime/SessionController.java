@@ -194,7 +194,8 @@ public final class SessionController {
                     executionQueue,
                     evaluationQueue,
                     globalStats,
-                    this.config.mode());
+                    this.config.mode(),
+                    this.config.fuzzPreview());
             Thread executorThread = new Thread(executor, "executor-" + i);
             executorWorkers.add(executorThread);
             executorThread.start();

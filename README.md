@@ -113,6 +113,7 @@ Typical artifacts include metrics, signal traces, bug repro inputs, and queue sn
 | `--mutator-interval <sec>` | Mutator stats CSV interval (debug mode). | `300` |
 | `--log-level <level>` | Java logging level (`INFO`, `FINE`, `WARNING`, etc.). | `INFO` |
 | `--print-ast` | Print Spoon AST around successful mutation attempts. | Off |
+| `--fuzz-preview` | Use `--enable-preview` | Off |
 | `--debug` | Enable debug-only recorders/output. | Off |
 
 ## Docker

@@ -15,10 +15,13 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import fuzzer.io.ClassExtractor;
 import fuzzer.io.FileManager;
@@ -41,16 +44,18 @@ public class Executor implements Runnable {
     private final GlobalStats globalStats;
     private final FileManager fileManager;
     private final FuzzerConfig.Mode mode;
+    private final boolean fuzzPreview;
     private final URI javacServerEndpoint;
     private final ClassExtractor classExtractor = new ClassExtractor(true, 17);
 
-    public Executor(FileManager fm, String debugJdkPath, BlockingQueue<TestCase> executionQueue, BlockingQueue<TestCaseResult> evaluationQueue, GlobalStats globalStats, FuzzerConfig.Mode mode) {
+    public Executor(FileManager fm, String debugJdkPath, BlockingQueue<TestCase> executionQueue, BlockingQueue<TestCaseResult> evaluationQueue, GlobalStats globalStats, FuzzerConfig.Mode mode, boolean fuzzPreview) {
         this.executionQueue = Objects.requireNonNull(executionQueue, "executionQueue");
         this.evaluationQueue = Objects.requireNonNull(evaluationQueue, "evaluationQueue");
         this.debugJdkPath = Objects.requireNonNull(debugJdkPath, "debugJdkPath");
         this.globalStats = Objects.requireNonNull(globalStats, "globalStats");
         this.fileManager = Objects.requireNonNull(fm, "fileManager");
         this.mode = Objects.requireNonNull(mode, "mode");
+        this.fuzzPreview = fuzzPreview;
 
         String host = Optional.ofNullable(System.getenv("JAVAC_HOST"))
                 .filter(s -> !s.isBlank())
@@ -143,21 +148,45 @@ public class Executor implements Runnable {
     }
 
 
-    
+    private record CompilationRequest(Path sourcePath, Set<String> options) {
+        static CompilationRequest fromPath(Path path) {
+            return new CompilationRequest(path, Set.of());
+        }
+
+        CompilationRequest withSourcePath(Path path) {
+            return new CompilationRequest(path, options);
+        }
+
+        CompilationRequest withOptions(Set<String> options) {
+            Set<String> mergedOptions = Stream.of(options, this.options)
+                                              .flatMap(x -> x.stream())
+                                              .collect(Collectors.toSet());
+            return new CompilationRequest(sourcePath, mergedOptions);
+        }
+
+        String toJson() {
+            return String.format("{\"sourcePath\": \"%s\", \"options\": [%s]}",
+                    escapeJson(sourcePath.toString()),
+                    options.stream()
+                           .map(s -> "\"" + s + "\"")
+                           .collect(Collectors.joining(",")));
+        }
+    }
 
     private final HttpClient javacHttpClient = HttpClient.newBuilder()
         .connectTimeout(JAVAC_CONNECT_TIMEOUT)
         .build();
 
     private boolean compileWithServer(String sourceFilePath) {
-        Path sourcePath = Paths.get(sourceFilePath).toAbsolutePath().normalize();
-        String payload = String.format(
-                "{\"sourcePath\":\"%s\"}", escapeJson(sourcePath.toString()));
+        CompilationRequest req = CompilationRequest.fromPath(Paths.get(sourceFilePath).toAbsolutePath().normalize());
+        if (fuzzPreview) {
+            req.withOptions(Set.of("--enable-preview"));
+        }
 
         HttpRequest request = HttpRequest.newBuilder(javacServerEndpoint)
                 .timeout(JAVAC_REQUEST_TIMEOUT)
                 .header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(payload))
+                .POST(HttpRequest.BodyPublishers.ofString(req.toJson()))
                 .build();
 
         try {
@@ -256,6 +285,9 @@ public class Executor implements Runnable {
         sourceFilePath = stripJavaSuffix(sourceFilePath);
         command.add(Path.of(debugJdkPath, "java").toString());
         command.addAll(Arrays.asList(flags));
+        if (fuzzPreview) {
+            command.add("--enable-preview");
+        }
         command.add(sourceFilePath);
 
         LOGGER.fine(String.format("Executing test case %s with command: %s", sourceFilePath, String.join(" ", command)));
